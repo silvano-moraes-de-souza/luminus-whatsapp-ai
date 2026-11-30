@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner-animated.svg" alt="Luminus: a WhatsApp conversation and the Gemini model pool falling back to the next model" width="100%">
+  <img src="docs/banner-animated.svg" alt="Luminus: uma conversa no WhatsApp e o pool de modelos Gemini caindo para o próximo modelo" width="100%">
 </p>
 
 <p align="center">
@@ -11,11 +11,11 @@
   <img src="https://img.shields.io/badge/Docker-6%20services-2496ed?logo=docker&logoColor=white" alt="Docker">
 </p>
 
-> A personal assistant that lives on WhatsApp. It answers only the contacts you allow, switches between an executive-assistant mode and a customer-support mode on command, remembers each conversation in Postgres, and keeps working when a model or an API key runs out of quota.
+> Um assistente pessoal que vive no WhatsApp. Ele responde só os contatos que você permite, alterna entre um modo de assistente executivo e um modo de atendimento ao cliente por comando, lembra cada conversa no Postgres e continua funcionando quando um modelo ou uma chave de API estoura a cota.
 
-This is the Python version of the assistant. A lighter no-code version of the same idea, built with n8n, is in [n8n-whatsapp-waha](https://github.com/silvano-moraes-de-souza/n8n-whatsapp-waha).
+Esta é a versão Python do assistente. Uma versão no-code mais leve da mesma ideia, construída com n8n, está em [n8n-whatsapp-waha](https://github.com/silvano-moraes-de-souza/n8n-whatsapp-waha).
 
-## How a message flows
+## Como uma mensagem flui
 
 ```mermaid
 sequenceDiagram
@@ -41,54 +41,54 @@ sequenceDiagram
     E->>U: reply
 ```
 
-## What it does
+## O que ele faz
 
 | | |
 |---|---|
-| Channel | WhatsApp through [Evolution API](https://github.com/EvolutionAPI/evolution-api), with its own Postgres and Redis |
-| Ingest | Flask webhook authenticated with a Bearer secret; input is sanitized and truncated before use |
-| Async processing | The webhook only enqueues. A Celery worker (Redis broker, up to 3 retries) does the slow part, so Evolution API never waits on the model |
-| Models | A pool of 11 Gemini models tried in order, across a primary and a fallback API key. `/mobile` routes to a local model served by LM Studio instead |
-| Modes | `/secretary` (executive assistant) and `/sac` (customer support), stored per conversation |
-| Memory | Conversation history and current mode per contact in Postgres |
-| Access control | Only numbers or names in `ALLOWED_CONTACTS` get an answer; everything else is ignored silently |
-| Replies | Kept to one short line, as a chat message should be |
+| Canal | WhatsApp através da [Evolution API](https://github.com/EvolutionAPI/evolution-api), com seu próprio Postgres e Redis |
+| Ingestão | Webhook Flask autenticado com Bearer secret; a entrada é sanitizada e truncada antes de usar |
+| Processamento assíncrono | O webhook só enfileira. Um worker Celery (broker Redis, até 3 retries) faz a parte lenta, então a Evolution API nunca espera o modelo |
+| Modelos | Um pool de 11 modelos Gemini tentados em ordem, entre uma chave primária e uma de fallback. `/mobile` desvia para um modelo local servido pelo LM Studio |
+| Modos | `/secretary` (assistente executivo) e `/sac` (atendimento ao cliente), guardados por conversa |
+| Memória | Histórico de conversa e modo atual por contato no Postgres |
+| Controle de acesso | Só números ou nomes em `ALLOWED_CONTACTS` recebem resposta; todo o resto é ignorado silenciosamente |
+| Respostas | Mantidas em uma linha curta, como uma mensagem de chat deve ser |
 
-About 1,160 lines of Python, plus the Compose stack.
+Cerca de 1.160 linhas de Python, mais a stack Compose.
 
-## Run it
+## Como rodar
 
 ```bash
-cp .env.example .env     # Evolution API, Gemini keys, webhook secret, DB passwords, OWNER_NUMBER
-docker compose up -d     # Evolution API + Postgres + Redis, Luminus app + worker + Postgres + Redis
+cp .env.example .env     # Evolution API, chaves Gemini, segredo do webhook, senhas do banco, OWNER_NUMBER
+docker compose up -d     # Evolution API + Postgres + Redis, app Luminus + worker + Postgres + Redis
 ```
 
-Then create the WhatsApp instance in Evolution API (`scripts/create_instance.json` is an example payload), scan the QR code, and point the instance webhook to `http://luminus_app:3000/webhook` with the same secret as `WEBHOOK_SECRET`.
+Depois crie a instância do WhatsApp na Evolution API (`scripts/create_instance.json` é um payload de exemplo), escaneie o QR code e aponte o webhook da instância para `http://luminus_app:3000/webhook` com o mesmo segredo de `WEBHOOK_SECRET`.
 
-Tests:
+Testes:
 
 ```bash
 pip install -r requirements.txt pytest
 PYTHONPATH=. pytest tests/test_memory.py tests/test_router.py
 ```
 
-## Engineering decisions
+## Decisões de engenharia
 
-| Decision | Why |
+| Decisão | Motivo |
 |---|---|
-| Queue between webhook and model | LLM calls take seconds. Answering the webhook immediately avoids Evolution API timeouts and duplicate deliveries, and Celery retries failed jobs. |
-| Model pool with key rotation | Free tiers hit rate limits several times a day. Walking a list of models and two keys turns an outage into a slightly different model answering. |
-| Deterministic routing by command | Switching mode with `/sac` or `/secretary` is predictable and costs nothing, unlike asking a model to classify intent on every message. |
-| Allow-list by default | A personal number receives spam and group messages. Answering only known contacts keeps the model bill and the risk down. |
-| Secrets only in `.env` | API keys, webhook secret, database passwords and the owner's number are environment variables; nothing sensitive is in the code. |
+| Fila entre webhook e modelo | Chamadas de LLM levam segundos. Responder o webhook na hora evita timeouts da Evolution API e entregas duplicadas, e o Celery refaz os jobs que falharam. |
+| Pool de modelos com rotação de chaves | Planos gratuitos batem rate limit várias vezes ao dia. Percorrer uma lista de modelos e duas chaves transforma uma queda em outro modelo respondendo. |
+| Roteamento determinístico por comando | Trocar de modo com `/sac` ou `/secretary` é previsível e não custa nada, ao contrário de pedir a um modelo para classificar intenção em cada mensagem. |
+| Allow-list por padrão | Um número pessoal recebe spam e mensagens de grupo. Responder só contatos conhecidos mantém baixo o custo de modelo e o risco. |
+| Segredos só no `.env` | Chaves de API, segredo do webhook, senhas do banco e o número do dono são variáveis de ambiente; nada sensível fica no código. |
 
-## Limitations
+## Limitações
 
-- 2 of the 7 unit tests in `tests/test_router.py` are out of date: they expect a Groq node that the router no longer has.
-- Audio messages are flagged but not transcribed.
-- Evolution API uses the `latest` image tag; pin a version for anything beyond personal use.
+- 2 dos 7 testes de unidade em `tests/test_router.py` estão desatualizados: esperam um nó Groq que o roteador não tem mais.
+- Mensagens de áudio são identificadas mas não transcritas.
+- A Evolution API usa a tag de imagem `latest`; fixe uma versão para qualquer coisa além de uso pessoal.
 
-## Author
+## Autor
 
-**Silvano Moraes de Souza**, Software Engineer · Python, APIs, automation and data in production
-[LinkedIn](https://www.linkedin.com/in/silvano-moraes-de-souza) · [Portfolio](https://silvanomsouza.vercel.app/) · [GitHub](https://github.com/silvano-moraes-de-souza)
+**Silvano Moraes de Souza**, Engenheiro de Software · Python, APIs, automação e dados em produção
+[LinkedIn](https://www.linkedin.com/in/silvano-moraes-de-souza) · [Portfólio](https://silvanomsouza.vercel.app/) · [GitHub](https://github.com/silvano-moraes-de-souza)
